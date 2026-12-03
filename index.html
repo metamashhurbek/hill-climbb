@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hill Climb Racing 3D — 1:1 Realistic Edition</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="bg-dark text-white overflow-hidden select-none">
+
+  <!-- Three.js 3D Canvas Container -->
+  <div id="game-canvas-wrap"></div>
+
+  <!-- Screen Flash Overlay (Crash / Low Fuel / Record) -->
+  <div id="screen-flash"></div>
+
+  <!-- ==================== IN-GAME HUD ==================== -->
+  <div id="hud-overlay" class="d-none">
+    <!-- Top Bar -->
+    <div class="hud-top d-flex justify-content-between align-items-start p-2 p-md-3">
+      <!-- Left: Fuel, Coins, Distance -->
+      <div class="hud-left d-flex flex-column gap-2">
+        <!-- Fuel Bar -->
+        <div class="hcr-panel fuel-panel d-flex align-items-center gap-2" id="fuel-panel">
+          <div class="fuel-icon-box">
+            <i class="fa-solid fa-gas-pump"></i>
+          </div>
+          <div class="fuel-bar-wrap flex-grow-1">
+            <div class="fuel-bar-fill" id="fuel-bar-fill" style="width: 100%;"></div>
+            <span class="fuel-label">FUEL</span>
+          </div>
+        </div>
+
+        <!-- Coins & Distance -->
+        <div class="d-flex gap-2 flex-wrap">
+          <div class="hcr-panel stat-pill coin-pill">
+            <span class="coin-badge"><i class="fa-solid fa-coins"></i></span>
+            <span id="hud-coins" class="stat-val">0</span>
+            <span id="hud-run-coins" class="run-delta text-warning ms-1">(+0)</span>
+          </div>
+
+          <div class="hcr-panel stat-pill dist-pill">
+            <i class="fa-solid fa-flag-checkered text-info"></i>
+            <span id="hud-distance" class="stat-val">0 m</span>
+            <span class="record-sub ms-1">/ Best: <strong id="hud-best-distance">0 m</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Stage Badge & Live Stunt Popups -->
+      <div class="hud-center text-center d-flex flex-column align-items-center">
+        <div class="hcr-panel stage-pill mb-2 d-none d-sm-inline-flex align-items-center gap-2">
+          <span id="hud-stage-name">Countryside</span>
+          <span class="badge bg-warning text-dark" id="hud-vehicle-name">Hill Climber</span>
+        </div>
+        <div id="bonus-popup-container"></div>
+      </div>
+
+      <!-- Right: Sound, Camera, Pause/Garage -->
+      <div class="hud-right d-flex gap-2">
+        <button id="btn-mute" class="btn hcr-icon-btn" title="Ovoz (M)">
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+        <button id="btn-pause" class="btn hcr-icon-btn" title="Pauza (Esc / P)">
+          <i class="fa-solid fa-pause"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Low Fuel Center Warning -->
+    <div id="low-fuel-warning" class="d-none">
+      <i class="fa-solid fa-gas-pump"></i>
+      <span>LOW FUEL!</span>
+    </div>
+
+    <!-- Bottom Controls: Pedals + Analog Gauges -->
+    <div class="hud-bottom d-flex justify-content-between align-items-end px-3 pb-3 px-md-4 pb-md-4">
+      <!-- Brake / Tilt Forward Pedal -->
+      <div class="pedal-wrap">
+        <button id="pedal-brake" class="hcr-pedal pedal-brake" type="button" aria-label="Brake">
+          <div class="pedal-ribs"></div>
+          <span class="pedal-title">BRAKE</span>
+          <span class="pedal-key d-none d-md-inline">[A / &larr;]</span>
+        </button>
+      </div>
+
+      <!-- Center Analog Gauges (RPM & Boost/Speed) -->
+      <div class="gauges-wrap d-none d-sm-flex gap-3 align-items-end">
+        <div class="analog-gauge" id="gauge-rpm">
+          <div class="gauge-ticks"></div>
+          <div class="gauge-needle" id="needle-rpm"></div>
+          <div class="gauge-center-cap"></div>
+          <div class="gauge-label">RPM</div>
+        </div>
+        <div class="analog-gauge" id="gauge-speed">
+          <div class="gauge-ticks"></div>
+          <div class="gauge-needle" id="needle-speed"></div>
+          <div class="gauge-center-cap"></div>
+          <div class="gauge-value" id="hud-speed-val">0</div>
+          <div class="gauge-label">KM/H</div>
+        </div>
+      </div>
+
+      <!-- Gas / Tilt Back Pedal -->
+      <div class="pedal-wrap">
+        <button id="pedal-gas" class="hcr-pedal pedal-gas" type="button" aria-label="Gas">
+          <div class="pedal-ribs"></div>
+          <span class="pedal-title">GAS</span>
+          <span class="pedal-key d-none d-md-inline">[D / &rarr;]</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN MENU & GARAGE OVERLAY ==================== -->
+  <div id="menu-overlay" class="d-flex flex-column justify-content-between">
+    <!-- Top Header -->
+    <header class="menu-header container-fluid py-2 px-3 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="d-flex align-items-center gap-3">
+        <div class="game-logo">
+          <span class="logo-hill">HILL CLIMB</span>
+          <span class="logo-racing">RACING <small>3D</small></span>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 gap-md-3">
+        <div class="hcr-panel menu-coin-box d-flex align-items-center gap-2">
+          <i class="fa-solid fa-coins text-warning fs-5"></i>
+          <span id="menu-total-coins" class="fw-black fs-5">0</span>
+        </div>
+        <button id="btn-menu-mute" class="btn hcr-icon-btn" title="Ovozni yoqish/o'chirish">
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+        <button id="btn-help" class="btn hcr-icon-btn" data-bs-toggle="modal" data-bs-target="#helpModal" title="Boshqaruv va qoidalar">
+          <i class="fa-solid fa-circle-question"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Middle: Selected Vehicle & Stage Quick Card -->
+    <main class="menu-center container my-auto py-2">
+      <div class="row justify-content-between align-items-end g-3">
+        <div class="col-12 col-md-6 col-lg-5">
+          <div class="hcr-card p-3">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <div>
+                <span class="badge bg-warning text-dark mb-1" id="preview-stage-badge">Countryside</span>
+                <h2 class="h4 fw-black mb-0" id="preview-vehicle-name">Hill Climber</h2>
+                <p class="small text-light-emphasis mb-0" id="preview-vehicle-desc">Klassik yo'ltanlamas Jeep</p>
+              </div>
+              <div class="text-end">
+                <div class="small text-secondary-light">Eng yaxshi natija</div>
+                <div class="fs-5 fw-black text-info" id="preview-best-dist">0 m</div>
+              </div>
+            </div>
+
+            <!-- Compact Upgrade Summary Bars -->
+            <div class="row g-2 mt-1" id="preview-upgrade-bars"></div>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-5 text-md-end d-flex flex-column align-items-stretch align-items-md-end gap-2">
+          <div class="d-flex flex-wrap gap-2 justify-content-md-end">
+            <button id="btn-open-garage" class="btn btn-hcr-blue btn-lg px-4">
+              <i class="fa-solid fa-wrench me-2"></i>GARAGE &amp; SHOP
+            </button>
+            <button id="btn-start-race" class="btn btn-hcr-green btn-lg px-5">
+              <i class="fa-solid fa-play me-2"></i>START RACE
+            </button>
+          </div>
+          <div class="controls-hint small text-white-50">
+            <i class="fa-solid fa-keyboard me-1"></i> Boshqaruv: <strong>A / &larr;</strong> (Tormoz / Oldinga aylantirish) &bull; <strong>D / &rarr; / Space</strong> (Gaz / Orqaga aylantirish)
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Strip: Quick Stage Picker -->
+    <footer class="menu-footer container-fluid py-2 px-3 px-md-4">
+      <div class="d-flex align-items-center gap-2 overflow-auto pb-1" id="quick-stage-strip"></div>
+    </footer>
+  </div>
+
+  <!-- ==================== GARAGE MODAL (Bootstrap 5) ==================== -->
+  <div class="modal fade" id="garageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content hcr-modal text-white">
+        <div class="modal-header border-secondary">
+          <div class="d-flex align-items-center gap-3">
+            <h4 class="modal-title fw-black mb-0"><i class="fa-solid fa-warehouse text-warning me-2"></i>GARAGE</h4>
+            <div class="hcr-panel px-3 py-1 d-flex align-items-center gap-2">
+              <i class="fa-solid fa-coins text-warning"></i>
+              <span id="garage-coins" class="fw-black">0</span>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Garage Navigation Tabs -->
+          <ul class="nav nav-pills hcr-tabs mb-3 gap-2" id="garageTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active" id="tab-upgrades-btn" data-bs-toggle="pill" data-bs-target="#tab-upgrades" type="button" role="tab">
+                <i class="fa-solid fa-gauge-high me-1"></i> Tune &amp; Upgrades
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="tab-vehicles-btn" data-bs-toggle="pill" data-bs-target="#tab-vehicles" type="button" role="tab">
+                <i class="fa-solid fa-car-side me-1"></i> Vehicles (Mashinalar)
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="tab-stages-btn" data-bs-toggle="pill" data-bs-target="#tab-stages" type="button" role="tab">
+                <i class="fa-solid fa-mountain-sun me-1"></i> Stages (Yo'llar)
+              </button>
+            </li>
+          </ul>
+
+          <div class="tab-content">
+            <!-- TAB 1: UPGRADES -->
+            <div class="tab-pane fade show active" id="tab-upgrades" role="tabpanel">
+              <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 p-2 rounded bg-dark bg-opacity-50 border border-secondary">
+                <div>
+                  <span class="text-warning fw-bold" id="upgrade-vehicle-title">Hill Climber</span>
+                  <span class="text-white-50 small ms-2" id="upgrade-vehicle-power">Power Score: 100</span>
+                </div>
+                <span class="small text-info">Har bir qismni 10-darajagacha kuchaytirish mumkin!</span>
+              </div>
+              <div class="row g-3" id="upgrades-grid"></div>
+            </div>
+
+            <!-- TAB 2: VEHICLES -->
+            <div class="tab-pane fade" id="tab-vehicles" role="tabpanel">
+              <div class="row g-3" id="vehicles-grid"></div>
+            </div>
+
+            <!-- TAB 3: STAGES -->
+            <div class="tab-pane fade" id="tab-stages" role="tabpanel">
+              <div class="row g-3" id="stages-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer border-secondary justify-content-between">
+          <button id="btn-reset-save" class="btn btn-outline-danger btn-sm">
+            <i class="fa-solid fa-trash-can me-1"></i> Progressni tozalash
+          </button>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Yopish</button>
+            <button type="button" id="btn-garage-race" class="btn btn-hcr-green px-4">
+              <i class="fa-solid fa-play me-1"></i> START RACE
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PAUSE MODAL ==================== -->
+  <div class="modal fade" id="pauseModal" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content hcr-modal text-white text-center p-3">
+        <h3 class="fw-black mb-3"><i class="fa-solid fa-pause text-warning me-2"></i>PAUZA</h3>
+        <div class="d-grid gap-2">
+          <button id="btn-resume" class="btn btn-hcr-green btn-lg"><i class="fa-solid fa-play me-2"></i>Davom etish</button>
+          <button id="btn-pause-restart" class="btn btn-hcr-blue"><i class="fa-solid fa-rotate-right me-2"></i>Qaytadan boshlash</button>
+          <button id="btn-pause-garage" class="btn btn-warning fw-bold text-dark"><i class="fa-solid fa-wrench me-2"></i>Garage</button>
+          <button id="btn-pause-menu" class="btn btn-outline-light"><i class="fa-solid fa-house me-2"></i>Bosh menyu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GAME OVER MODAL ==================== -->
+  <div class="modal fade" id="gameOverModal" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content hcr-modal text-white text-center p-4">
+        <div id="gameover-reason-badge" class="badge bg-danger fs-6 mx-auto mb-2 px-3 py-2">DRIVER DOWN!</div>
+        <h2 class="fw-black mb-1" id="gameover-title">O'YIN TUGADI!</h2>
+        <p class="text-white-50 mb-3" id="gameover-subtitle">Haydovchining boshi yerga tegdi!</p>
+
+        <div class="row g-2 mb-3 text-start">
+          <div class="col-6">
+            <div class="hcr-stat-box p-2 rounded">
+              <div class="small text-white-50">Masofa</div>
+              <div class="fs-4 fw-black text-info" id="go-distance">0 m</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="hcr-stat-box p-2 rounded">
+              <div class="small text-white-50">Eng yaxshi rekord</div>
+              <div class="fs-4 fw-black text-warning" id="go-best">0 m</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="hcr-stat-box p-2 rounded">
+              <div class="small text-white-50">Yig'ilgan tangalar</div>
+              <div class="fs-4 fw-black text-warning">+<span id="go-coins">0</span></div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="hcr-stat-box p-2 rounded">
+              <div class="small text-white-50">Bonuslar (Flips/Air)</div>
+              <div class="fs-4 fw-black text-success">+<span id="go-bonus">0</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="go-new-record-banner" class="alert alert-warning py-1 fw-bold d-none mb-3">
+          <i class="fa-solid fa-trophy me-1"></i> YANGI REKORD! (+1000 bonus tanga)
+        </div>
+
+        <div class="d-grid gap-2 d-sm-flex justify-content-center">
+          <button id="btn-go-garage" class="btn btn-hcr-blue btn-lg flex-fill">
+            <i class="fa-solid fa-wrench me-2"></i>GARAGE
+          </button>
+          <button id="btn-go-retry" class="btn btn-hcr-green btn-lg flex-fill">
+            <i class="fa-solid fa-rotate-right me-2"></i>QAYTA O'YNASH
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HELP / CONTROLS MODAL ==================== -->
+  <div class="modal fade" id="helpModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content hcr-modal text-white p-3">
+        <div class="modal-header border-secondary">
+          <h5 class="modal-title fw-black"><i class="fa-solid fa-gamepad text-warning me-2"></i>O'yin qoidalari va boshqaruv</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body small">
+          <ul class="list-unstyled d-flex flex-column gap-2 mb-0">
+            <li><i class="fa-solid fa-arrow-right text-success me-2"></i><strong>GAZ (D / &rarr; / Space):</strong> Mashinani oldinga haydaydi. Yerni bosib turganda oldini ko'taradi (Wheelie), havoda esa <strong>orqaga aylantiradi (Backflip)</strong>!</li>
+            <li><i class="fa-solid fa-arrow-left text-danger me-2"></i><strong>TORMOZ (A / &larr;):</strong> Sekinlashtiradi yoki orqaga yuradi. Havoda esa mashinani <strong>oldinga aylantiradi (Frontflip)</strong>!</li>
+            <li><i class="fa-solid fa-coins text-warning me-2"></i><strong>Tangalar &amp; Tryuklar:</strong> Yo'lda tangalar yig'ing, havoda 360&deg; aylaning (+1000 tanga), uzoq parvoz qiling (+500 tanga)!</li>
+            <li><i class="fa-solid fa-gas-pump text-danger me-2"></i><strong>Benzin:</strong> Qizil benzin kanistrlarini olib turing, aks holda yoqilg'i tugab o'yin to'xtaydi!</li>
+            <li><i class="fa-solid fa-triangle-exclamation text-warning me-2"></i><strong>Ehtiyot bo'ling:</strong> Agar haydovchining boshi yerga tegsa (Driver Down), o'yin tugaydi!</li>
+            <li><i class="fa-solid fa-wrench text-info me-2"></i><strong>Garage:</strong> Dvigatel, Osma (Podveska), Shinalar va 4WD ni kuchaytiring yoki Monster Truck, Motocross, Rally Car, F1 sotib oling!</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- jQuery 3.7 -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <!-- Bootstrap 5 Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Game Modules -->
+  <script src="js/audio.js"></script>
+  <script src="js/stages.js"></script>
+  <script src="js/vehicles.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/renderer3d.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
